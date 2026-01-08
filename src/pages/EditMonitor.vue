@@ -30,6 +30,9 @@
                                         <option value="snmp">
                                             SNMP
                                         </option>
+                                        <option value="nut">
+                                            NUT (UPS)
+                                        </option>
                                         <option value="keyword">
                                             HTTP(s) - {{ $t("Keyword") }}
                                         </option>
@@ -326,7 +329,7 @@
 
                             <!-- Hostname -->
                             <!-- TCP Port / Ping / DNS / Steam / MQTT / Radius / Tailscale Ping / SNMP / SMTP / SIP Options only -->
-                            <div v-if="monitor.type === 'port' || monitor.type === 'ping' || monitor.type === 'dns' || monitor.type === 'steam' || monitor.type === 'gamedig' || monitor.type === 'mqtt' || monitor.type === 'radius' || monitor.type === 'tailscale-ping' || monitor.type === 'smtp' || monitor.type === 'snmp' || monitor.type ==='sip-options'" class="my-3">
+                            <div v-if="monitor.type === 'port' || monitor.type === 'ping' || monitor.type === 'dns' || monitor.type === 'steam' || monitor.type === 'gamedig' || monitor.type === 'mqtt' || monitor.type === 'radius' || monitor.type === 'tailscale-ping' || monitor.type === 'smtp' || monitor.type === 'snmp' || monitor.type === 'nut' || monitor.type ==='sip-options'" class="my-3">
                                 <label for="hostname" class="form-label">{{ $t("Hostname") }}</label>
                                 <input
                                     id="hostname"
@@ -347,7 +350,7 @@
 
                             <!-- Port -->
                             <!-- For TCP Port / Steam / MQTT / Radius Type / SNMP / SIP Options -->
-                            <div v-if="monitor.type === 'port' || monitor.type === 'steam' || monitor.type === 'gamedig' || monitor.type === 'mqtt' || monitor.type === 'radius' || monitor.type === 'smtp' || monitor.type === 'snmp' || monitor.type === 'sip-options'" class="my-3">
+                            <div v-if="monitor.type === 'port' || monitor.type === 'steam' || monitor.type === 'gamedig' || monitor.type === 'mqtt' || monitor.type === 'radius' || monitor.type === 'smtp' || monitor.type === 'snmp' || monitor.type === 'nut' || monitor.type === 'sip-options'" class="my-3">
                                 <label for="port" class="form-label">{{ $t("Port") }}</label>
                                 <input id="port" v-model="monitor.port" type="number" class="form-control" required min="0" max="65535" step="1">
                             </div>
@@ -377,6 +380,19 @@
                                         SNMPv2c
                                     </option>
                                 </select>
+                            </div>
+
+                            <!-- NUT Monitor Type -->
+                            <div v-if="monitor.type === 'nut'" class="my-3">
+                                <label for="nut_ups_name" class="form-label">{{ $t("UPS Name") }}</label>
+                                <input id="nut_ups_name" v-model="monitor.nutUpsName" type="text" class="form-control" required>
+                                <div class="form-text">{{ $t("nutUpsNameHelptext") }}</div>
+                            </div>
+
+                            <div v-if="monitor.type === 'nut'" class="my-3">
+                                <label for="nut_up_statuses" class="form-label">{{ $t("UP Status Flags") }}</label>
+                                <input id="nut_up_statuses" v-model="monitor.nutUpStatuses" type="text" class="form-control" required placeholder="OL">
+                                <div class="form-text">{{ $t("nutUpStatusesHelptext") }}</div>
                             </div>
 
                             <div v-if="monitor.type === 'smtp'" class="my-3">
@@ -788,7 +804,7 @@
                             </div>
 
                             <!-- Timeout: HTTP / JSON query / Keyword / Ping / RabbitMQ / SNMP / Websocket Upgrade only -->
-                            <div v-if="monitor.type === 'http' || monitor.type === 'json-query' || monitor.type === 'keyword' || monitor.type === 'ping' || monitor.type === 'rabbitmq' || monitor.type === 'snmp' || monitor.type === 'websocket-upgrade'" class="my-3">
+                            <div v-if="monitor.type === 'http' || monitor.type === 'json-query' || monitor.type === 'keyword' || monitor.type === 'ping' || monitor.type === 'rabbitmq' || monitor.type === 'snmp' || monitor.type === 'nut' || monitor.type === 'websocket-upgrade'" class="my-3">
                                 <label for="timeout" class="form-label">
                                     {{ monitor.type === 'ping' ? $t("pingGlobalTimeoutLabel") : $t("Request Timeout") }}
                                     <span v-if="monitor.type !== 'ping'">({{ $t("timeoutAfter", [monitor.timeout || clampTimeout(monitor.interval)]) }})</span>
@@ -1824,6 +1840,8 @@ message HealthCheckResponse {
                     this.monitor.port = "1812";
                 } else if (this.monitor.type === "snmp") {
                     this.monitor.port = "161";
+                } else if (this.monitor.type === "nut") {
+                    this.monitor.port = "3493";
                 } else {
                     this.monitor.port = undefined;
                 }
@@ -1833,6 +1851,8 @@ message HealthCheckResponse {
             if (oldType || this.isAdd) {
                 if (this.monitor.type === "snmp") {
                     // snmp is not expected to be executed via the internet => we can choose a lower default timeout
+                    this.monitor.timeout = 5;
+                } else if (this.monitor.type === "nut") {
                     this.monitor.timeout = 5;
                 } else if (this.monitor.type === "ping") {
                     this.monitor.timeout = 10;
@@ -1844,6 +1864,10 @@ message HealthCheckResponse {
             // Set default SNMP version
             if (!this.monitor.snmpVersion) {
                 this.monitor.snmpVersion = "2c";
+            }
+
+            if (this.monitor.type === "nut" && !this.monitor.nutUpStatuses) {
+                this.monitor.nutUpStatuses = "OL";
             }
 
             // Set default jsonPath
@@ -2100,7 +2124,7 @@ message HealthCheckResponse {
             }
 
             // Validate hostname field input for various monitors
-            if ([ "mqtt", "dns", "port", "ping", "steam", "gamedig", "radius", "tailscale-ping", "smtp", "snmp" ].includes(this.monitor.type) && this.monitor.hostname) {
+            if ([ "mqtt", "dns", "port", "ping", "steam", "gamedig", "radius", "tailscale-ping", "smtp", "snmp", "nut" ].includes(this.monitor.type) && this.monitor.hostname) {
                 let hostname = this.monitor.hostname.trim();
 
                 if (this.monitor.type === "mqtt") {
